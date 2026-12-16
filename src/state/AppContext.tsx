@@ -16,6 +16,7 @@ import {
 import {
   CategoryId,
   DayPlan,
+  LootType,
   LootWallet,
   TaskBlock,
   UserSettings,
@@ -24,7 +25,7 @@ import {
   getUserSettings,
   updateUserSettings,
 } from '@/data/repositories/settingsRepository';
-import { getLootWallet } from '@/data/repositories/walletRepository';
+import { creditLoot, getLootWallet } from '@/data/repositories/walletRepository';
 import {
   createTaskBlock,
   DayRibbonSummary,
@@ -56,6 +57,8 @@ interface AppContextValue {
   adjustFoundationTask: (task: TaskBlock, deltaMinutes: number) => Promise<void>;
   toggleTaskCompleted: (task: TaskBlock) => Promise<void>;
   removeTask: (taskId: string) => Promise<void>;
+  earnLoot: (lootType: LootType, amount: number) => Promise<void>;
+  markTaskCompleted: (taskId: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -249,6 +252,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [refreshCurrentDay, triggerHaptic]
   );
 
+  const earnLoot = useCallback(async (lootType: LootType, amount: number) => {
+    if (amount <= 0) return;
+    setWallet((prev) => ({
+      balancesByLootType: {
+        ...prev.balancesByLootType,
+        [lootType]: (prev.balancesByLootType[lootType] ?? 0) + amount,
+      },
+      totalLifetimeLoot: prev.totalLifetimeLoot + amount,
+    }));
+    try {
+      const updated = await creditLoot(lootType, amount);
+      setWallet(updated);
+    } catch {
+      // Keep optimistic wallet count if write transiently fails
+    }
+  }, []);
+
+  const markTaskCompleted = useCallback(
+    async (taskId: string) => {
+      await updateTaskBlock(taskId, { status: 'completed' });
+      await refreshCurrentDay();
+    },
+    [refreshCurrentDay]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       isReady,
@@ -267,6 +295,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       adjustFoundationTask,
       toggleTaskCompleted,
       removeTask,
+      earnLoot,
+      markTaskCompleted,
     }),
     [
       isReady,
@@ -283,6 +313,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       adjustFoundationTask,
       toggleTaskCompleted,
       removeTask,
+      earnLoot,
+      markTaskCompleted,
     ]
   );
 

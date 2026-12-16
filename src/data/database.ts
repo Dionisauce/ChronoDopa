@@ -69,6 +69,11 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       loot_type TEXT PRIMARY KEY,
       balance INTEGER NOT NULL DEFAULT 0
     );
+
+    CREATE TABLE IF NOT EXISTS focus_runtime_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      snapshot_json TEXT
+    );
   `);
 
   await db.runAsync(

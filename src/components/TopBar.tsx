@@ -1,5 +1,12 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { Volume2, VolumeX } from 'lucide-react-native';
 import { formatShortDateFr, parseDateKey } from '@/domain/defaults';
 import { useApp } from '@/state/AppContext';
@@ -11,6 +18,24 @@ export function TopBar() {
   const { selectedDateKey, settings, wallet, toggleSound } = useApp();
   const dateLabel = formatShortDateFr(parseDateKey(selectedDateKey));
 
+  const prevLootRef = useRef<number | null>(null);
+  const walletScale = useSharedValue(1);
+
+  useEffect(() => {
+    const prev = prevLootRef.current;
+    prevLootRef.current = wallet.totalLifetimeLoot;
+    if (prev !== null && wallet.totalLifetimeLoot > prev) {
+      walletScale.value = withSequence(
+        withTiming(1.16, { duration: 110 }),
+        withSpring(1, { damping: 10, stiffness: 260 })
+      );
+    }
+  }, [wallet.totalLifetimeLoot, walletScale]);
+
+  const walletAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: walletScale.value }],
+  }));
+
   return (
     <View style={styles.container}>
       <View style={styles.datePill}>
@@ -19,13 +44,13 @@ export function TopBar() {
       </View>
 
       <View style={styles.rightGroup}>
-        <View
-          style={styles.walletPill}
+        <Animated.View
+          style={[styles.walletPill, walletAnimStyle]}
           accessibilityLabel={`Portefeuille: ${wallet.totalLifetimeLoot} récompenses`}
         >
           <Text style={styles.walletIcon}>🪙</Text>
           <Text style={styles.walletCount}>{wallet.totalLifetimeLoot}</Text>
-        </View>
+        </Animated.View>
 
         <Pressable
           onPress={toggleSound}

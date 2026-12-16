@@ -1,44 +1,92 @@
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { Check, Play, SkipForward } from 'lucide-react-native';
+import { Check, Coffee, Pause, Play, SkipForward } from 'lucide-react-native';
 import { ObsidianCard } from '@/components/ObsidianCard';
 import { ScreenShell } from '@/components/ScreenShell';
+import { AnimatedFocusHourglass } from '@/components/focus/AnimatedFocusHourglass';
+import { FloatingLootOverlay } from '@/components/focus/FloatingLootOverlay';
 import { CATEGORY_BY_ID } from '@/domain/categories';
 import { formatMinutesCompact, MINUTES_PER_DAY } from '@/domain/defaults';
 import { computeDayBudget } from '@/engines/dayBudgetEngine';
+import { formatCountdown } from '@/engines/focusEngine';
 import { useApp } from '@/state/AppContext';
+import { useFocus } from '@/state/FocusContext';
 import { COLORS } from '@/theme/colors';
 import { RADIUS, SPACING } from '@/theme/spacing';
 import { FONTS, MONO_NUMERIC } from '@/theme/typography';
 
 export default function FocusScreen() {
-  const { settings, dayPlan, activeTaskId, setActiveTaskId } = useApp();
+  const { settings, dayPlan, setActiveTaskId } = useApp();
+  const {
+    focusState,
+    activeTask,
+    lootDrops,
+    backgroundRecap,
+    dismissBackgroundRecap,
+    setMode,
+    toggleStartPause,
+    skipStage,
+    tapHourglass,
+    completeActiveMission,
+  } = useFocus();
 
   const dayBudget = useMemo(
     () => computeDayBudget(dayPlan.tasks),
     [dayPlan.tasks]
   );
 
-  const activeTask = useMemo(() => {
-    if (activeTaskId) {
-      const match = dayPlan.tasks.find((t) => t.id === activeTaskId);
-      if (match) return match;
-    }
-    return (
-      dayPlan.tasks.find((t) => t.categoryId !== 'sleep') ?? dayPlan.tasks[0]
-    );
-  }, [activeTaskId, dayPlan.tasks]);
-
   const activeCategory =
     CATEGORY_BY_ID[activeTask?.categoryId ?? 'work'] ?? CATEGORY_BY_ID.work;
 
-  const suggestedCycles = Math.max(
-    1,
-    Math.min(6, Math.round((activeTask?.plannedMinutes ?? 120) / 30))
-  );
+  const isBreakPhase =
+    focusState.status === 'STAGE_COMPLETE' ||
+    focusState.status === 'RUNNING_BREAK' ||
+    focusState.status === 'PAUSED_BREAK';
 
-  const workMinutesStr = `${String(settings.pomodoroWorkMinutes).padStart(2, '0')}:00`;
+  const isRunning =
+    focusState.status === 'RUNNING_WORK' ||
+    focusState.status === 'RUNNING_BREAK';
+
+  const stageAccent = isBreakPhase
+    ? COLORS.categories.fun
+    : activeCategory.colorHex;
+
+  const progress =
+    focusState.stageDurationSeconds > 0
+      ? 1 - focusState.remainingSeconds / focusState.stageDurationSeconds
+      : 0;
+
+  const countdownLabel = formatCountdown(focusState.remainingSeconds);
+
+  const primaryLabel =
+    focusState.status === 'RUNNING_WORK' || focusState.status === 'RUNNING_BREAK'
+      ? 'Pause'
+      : focusState.status === 'PAUSED_WORK' || focusState.status === 'PAUSED_BREAK'
+        ? 'Reprendre'
+        : focusState.status === 'STAGE_COMPLETE'
+          ? `Pause ${settings.pomodoroBreakMinutes}m`
+          : 'Lancer le Focus';
+
+  const stageSubtitle = (() => {
+    if (focusState.status === 'STAGE_COMPLETE') {
+      return `Bloc terminé · +15 ${activeCategory.lootIcon} coffre débloqué`;
+    }
+    if (focusState.status === 'RUNNING_BREAK') {
+      return 'Respire tranquillement · 🌿 Pause';
+    }
+    if (focusState.status === 'PAUSED_BREAK') {
+      return 'Pause suspendue · 🌿';
+    }
+    if (focusState.status === 'RUNNING_WORK') {
+      return focusState.sessionLootEarned > 0
+        ? `Farming actif · +${focusState.sessionLootEarned} ${activeCategory.lootIcon} cette session`
+        : `Farming actif · ${activeCategory.lootIcon} ${activeCategory.lootLabel}`;
+    }
+    if (focusState.status === 'PAUSED_WORK') {
+      return `En pause · +${focusState.sessionLootEarned} ${activeCategory.lootIcon} récoltés`;
+    }
+    return `Prêt à farmer · ${activeCategory.lootIcon} ${activeCategory.lootLabel}`;
+  })();
 
   return (
     <ScreenShell>
@@ -73,9 +121,10 @@ export default function FocusScreen() {
             return (
               <Pressable
                 key={task.id}
+                disabled={isRunning}
                 onPress={() => setActiveTaskId(task.id)}
                 accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
+                accessibilityState={{ selected: isSelected, disabled: isRunning }}
                 accessibilityLabel={`Sélectionner ${task.title} ${formatMinutesCompact(task.plannedMinutes)}`}
                 style={[
                   styles.taskPill,
@@ -83,6 +132,7 @@ export default function FocusScreen() {
                     borderColor: `${cat.colorHex}66`,
                     backgroundColor: `${cat.colorHex}1A`,
                   },
+                  isRunning && !isSelected && styles.taskPillLocked,
                 ]}
               >
                 <View
@@ -106,108 +156,156 @@ export default function FocusScreen() {
       </View>
 
       {/* Block 2: Central Focus & Farming Sanctuary */}
-      <ObsidianCard
-        accentColor={activeCategory.colorHex}
-        style={styles.stageCard}
-      >
-        <View style={styles.modePill}>
-          <Text style={styles.modePillText}>
-            POMODORO {settings.pomodoroWorkMinutes}·{settings.pomodoroBreakMinutes}
-          </Text>
+      <ObsidianCard accentColor={stageAccent} style={styles.stageCard}>
+        {/* Discreet Rhythm Switcher (Pomodoro 25·5 | Continu) */}
+        <View style={styles.modeSwitch}>
+          <Pressable
+            onPress={() => setMode('pomodoro')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: focusState.mode === 'pomodoro' }}
+            accessibilityLabel="Mode Pomodoro"
+            style={[
+              styles.modeOption,
+              focusState.mode === 'pomodoro' && styles.modeOptionActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.modeOptionText,
+                focusState.mode === 'pomodoro' && styles.modeOptionTextActive,
+              ]}
+            >
+              POMODORO {settings.pomodoroWorkMinutes}·{settings.pomodoroBreakMinutes}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setMode('flow')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: focusState.mode === 'flow' }}
+            accessibilityLabel="Mode Continu"
+            style={[
+              styles.modeOption,
+              focusState.mode === 'flow' && styles.modeOptionActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.modeOptionText,
+                focusState.mode === 'flow' && styles.modeOptionTextActive,
+              ]}
+            >
+              CONTINU
+            </Text>
+          </Pressable>
         </View>
+
+        {/* Background Recap Banner when returning from phone lock / background */}
+        {backgroundRecap && (
+          <Pressable
+            onPress={dismissBackgroundRecap}
+            style={[styles.recapPill, { borderColor: `${stageAccent}55` }]}
+            accessibilityLabel={backgroundRecap}
+          >
+            <Text style={styles.recapText}>{backgroundRecap}</Text>
+          </Pressable>
+        )}
 
         <Text style={styles.activeMissionTitle} numberOfLines={1}>
-          {activeTask?.title ?? activeCategory.label}
+          {isBreakPhase
+            ? 'Pause détente'
+            : (activeTask?.title ?? activeCategory.label)}
         </Text>
 
-        <View style={styles.ringWrapper}>
-          <Svg width={182} height={182} viewBox="0 0 188 188">
-            <Circle
-              cx={94}
-              cy={94}
-              r={84}
-              stroke="rgba(255,255,255,0.06)"
-              strokeWidth={5}
-              fill={`${activeCategory.colorHex}0A`}
-            />
-            <Circle
-              cx={94}
-              cy={94}
-              r={84}
-              stroke={activeCategory.colorHex}
-              strokeWidth={5}
-              strokeDasharray="527.8"
-              strokeDashoffset="132"
-              strokeLinecap="round"
-              fill="none"
-              rotation={-90}
-              origin="94, 94"
-            />
-            {/* Minimalist vector hourglass preview */}
-            <Path
-              d="M72 58 H116 L98 92 L116 130 H72 L90 92 Z"
-              stroke="rgba(241,245,249,0.35)"
-              strokeWidth={2}
-              fill="none"
-              strokeLinejoin="round"
-            />
-            <Path
-              d="M78 65 H110 L94 88 Z"
-              fill={activeCategory.colorHex}
-              opacity={0.75}
-            />
-            <Path
-              d="M80 125 H108 L94 109 Z"
-              fill={activeCategory.colorHex}
-              opacity={0.35}
-            />
-          </Svg>
+        {/* Animated Hourglass + Floating Loot Particles */}
+        <View style={styles.stageCenter}>
+          <FloatingLootOverlay drops={lootDrops} />
+          <AnimatedFocusHourglass
+            accentColor={stageAccent}
+            progress={progress}
+            isRunning={isRunning}
+            onTap={tapHourglass}
+          />
         </View>
 
-        <Text style={styles.timerDisplay}>{workMinutesStr}</Text>
-        <Text style={styles.stageSubtitle}>
-          Prêt à farmer · {activeCategory.lootIcon} {activeCategory.lootLabel}
+        <Text style={styles.timerDisplay} accessibilityLabel={`Minuteur ${countdownLabel}`}>
+          {countdownLabel}
         </Text>
+        <Text style={styles.stageSubtitle}>{stageSubtitle}</Text>
 
-        <View style={styles.cycleDots}>
-          {Array.from({ length: suggestedCycles }).map((_, idx) => (
-            <View
-              key={idx}
-              style={[
-                styles.cycleDot,
-                idx === 0 && {
-                  backgroundColor: activeCategory.colorHex,
-                  borderColor: activeCategory.colorHex,
-                },
-              ]}
-            />
-          ))}
-        </View>
+        {/* Pomodoro cycle progress dots */}
+        {focusState.mode === 'pomodoro' && (
+          <View style={styles.cycleDots}>
+            {Array.from({ length: focusState.totalCycles }).map((_, idx) => {
+              const completed = idx < focusState.completedPomodoros;
+              const current = idx === focusState.currentCycle - 1;
+              return (
+                <View
+                  key={idx}
+                  style={[
+                    styles.cycleDot,
+                    completed && {
+                      backgroundColor: activeCategory.colorHex,
+                      borderColor: activeCategory.colorHex,
+                    },
+                    !completed &&
+                      current && {
+                        borderColor: stageAccent,
+                        backgroundColor: `${stageAccent}55`,
+                      },
+                  ]}
+                />
+              );
+            })}
+          </View>
+        )}
       </ObsidianCard>
 
       {/* Block 3: Minimalist Controls */}
       <View style={styles.controlsRow}>
-        <View style={styles.secondaryControl} accessibilityLabel="Étape suivante">
-          <SkipForward size={18} color={COLORS.textSecondary} strokeWidth={1.8} />
-        </View>
-
-        <View
-          style={[
-            styles.primaryControl,
-            { backgroundColor: activeCategory.colorHex },
+        <Pressable
+          onPress={skipStage}
+          accessibilityRole="button"
+          accessibilityLabel="Étape suivante"
+          style={({ pressed }) => [
+            styles.secondaryControl,
+            pressed && styles.pressed,
           ]}
-          accessibilityLabel="Lancer le focus"
         >
-          <Play size={20} color={COLORS.background} fill={COLORS.background} />
-          <Text style={styles.primaryControlText}>Lancer le Focus</Text>
-        </View>
+          <SkipForward size={18} color={COLORS.textSecondary} strokeWidth={1.8} />
+        </Pressable>
 
-        <View
-          style={styles.secondaryControl}
+        <Pressable
+          onPress={toggleStartPause}
+          accessibilityRole="button"
+          accessibilityLabel={primaryLabel}
+          style={({ pressed }) => [
+            styles.primaryControl,
+            { backgroundColor: stageAccent },
+            pressed && styles.pressed,
+          ]}
+        >
+          {isRunning ? (
+            <Pause size={20} color={COLORS.background} fill={COLORS.background} />
+          ) : focusState.status === 'STAGE_COMPLETE' ? (
+            <Coffee size={20} color={COLORS.background} strokeWidth={2.2} />
+          ) : (
+            <Play size={20} color={COLORS.background} fill={COLORS.background} />
+          )}
+          <Text style={styles.primaryControlText}>{primaryLabel}</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={completeActiveMission}
+          accessibilityRole="button"
           accessibilityLabel="Valider la mission"
+          style={({ pressed }) => [
+            styles.secondaryControl,
+            pressed && styles.pressed,
+          ]}
         >
           <Check size={18} color={COLORS.textSecondary} strokeWidth={2} />
-        </View>
+        </Pressable>
       </View>
     </ScreenShell>
   );
@@ -246,6 +344,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
   },
+  taskPillLocked: {
+    opacity: 0.45,
+  },
   pillDot: {
     width: 7,
     height: 7,
@@ -276,20 +377,43 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     marginBottom: SPACING.xl,
   },
-  modePill: {
-    paddingVertical: 5,
-    paddingHorizontal: 12,
+  modeSwitch: {
+    flexDirection: 'row',
+    padding: 3,
     borderRadius: RADIUS.pill,
     backgroundColor: 'rgba(255, 255, 255, 0.04)',
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
   },
-  modePillText: {
+  modeOption: {
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.pill,
+  },
+  modeOptionActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.09)',
+  },
+  modeOptionText: {
     fontFamily: FONTS.monoMedium,
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    letterSpacing: 1,
+    fontSize: 10.5,
+    color: COLORS.textMuted,
+    letterSpacing: 0.8,
     ...MONO_NUMERIC,
+  },
+  modeOptionTextActive: {
+    color: COLORS.textPrimary,
+  },
+  recapPill: {
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+  },
+  recapText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 12,
+    color: COLORS.textPrimary,
   },
   activeMissionTitle: {
     fontFamily: FONTS.sansSemiBold,
@@ -297,10 +421,10 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     marginTop: 2,
   },
-  ringWrapper: {
+  stageCenter: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: SPACING.xs,
+    marginVertical: 2,
   },
   timerDisplay: {
     fontFamily: FONTS.monoBold,
@@ -313,6 +437,7 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.sansRegular,
     fontSize: 13,
     color: COLORS.textSecondary,
+    textAlign: 'center',
   },
   cycleDots: {
     flexDirection: 'row',
@@ -356,5 +481,9 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pressed: {
+    opacity: 0.78,
+    transform: [{ scale: 0.97 }],
   },
 });

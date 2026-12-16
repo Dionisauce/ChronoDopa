@@ -17,6 +17,7 @@ import {
   useFonts as useJetBrainsFonts,
 } from '@expo-google-fonts/jetbrains-mono';
 import { AppProvider } from '@/state/AppContext';
+import { FocusProvider } from '@/state/FocusContext';
 import { COLORS } from '@/theme/colors';
 
 export default function RootLayout() {
@@ -45,16 +46,18 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: COLORS.background },
-            animation: 'fade',
-          }}
-        >
-          <Stack.Screen name="(tabs)" />
-        </Stack>
+        <FocusProvider>
+          <StatusBar style="light" />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: COLORS.background },
+              animation: 'fade',
+            }}
+          >
+            <Stack.Screen name="(tabs)" />
+          </Stack>
+        </FocusProvider>
       </AppProvider>
     </SafeAreaProvider>
   );
