@@ -1,15 +1,15 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Volume2, VolumeX } from 'lucide-react-native';
-import { formatShortDateFr } from '@/domain/defaults';
+import { formatShortDateFr, parseDateKey } from '@/domain/defaults';
 import { useApp } from '@/state/AppContext';
 import { COLORS } from '@/theme/colors';
 import { RADIUS, SPACING } from '@/theme/spacing';
 import { FONTS, MONO_NUMERIC } from '@/theme/typography';
 
 export function TopBar() {
-  const { settings, wallet, toggleSound } = useApp();
-  const dateLabel = formatShortDateFr(new Date());
+  const { selectedDateKey, settings, wallet, toggleSound } = useApp();
+  const dateLabel = formatShortDateFr(parseDateKey(selectedDateKey));
 
   return (
     <View style={styles.container}>

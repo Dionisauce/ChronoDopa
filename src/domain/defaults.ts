@@ -33,6 +33,25 @@ export function toDateKey(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+export function parseDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
+  const date = parseDateKey(dateKey);
+  date.setDate(date.getDate() + deltaDays);
+  return toDateKey(date);
+}
+
+export interface WeekDaySlot {
+  dateKey: string;
+  dayShort: string;
+  dayNumber: number;
+  isToday: boolean;
+}
+
+const SHORT_DAYS_MON_FIRST = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 const SHORT_DAYS_FR = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
 const SHORT_MONTHS_FR = [
   'jan',
@@ -49,9 +68,50 @@ const SHORT_MONTHS_FR = [
   'déc',
 ];
 
+export function getWeekSlots(
+  anchorDateKey: string,
+  todayKey: string = toDateKey()
+): WeekDaySlot[] {
+  const anchor = parseDateKey(anchorDateKey);
+  const mondayOffset = (anchor.getDay() + 6) % 7; // Mon=0 .. Sun=6
+  const monday = new Date(
+    anchor.getFullYear(),
+    anchor.getMonth(),
+    anchor.getDate() - mondayOffset
+  );
+
+  return SHORT_DAYS_MON_FIRST.map((dayShort, idx) => {
+    const d = new Date(
+      monday.getFullYear(),
+      monday.getMonth(),
+      monday.getDate() + idx
+    );
+    const key = toDateKey(d);
+    return {
+      dateKey: key,
+      dayShort,
+      dayNumber: d.getDate(),
+      isToday: key === todayKey,
+    };
+  });
+}
+
 export function formatShortDateFr(date: Date = new Date()): string {
   const dayName = SHORT_DAYS_FR[date.getDay()];
   const dayNum = String(date.getDate()).padStart(2, '0');
   const monthName = SHORT_MONTHS_FR[date.getMonth()];
   return `${dayName} ${dayNum} ${monthName}`;
+}
+
+export function formatMinutesCompact(totalMinutes: number): string {
+  const safe = Math.max(0, Math.round(totalMinutes));
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
+  if (hours === 0) {
+    return `${mins}m`;
+  }
+  if (mins === 0) {
+    return `${hours}h`;
+  }
+  return `${hours}h${String(mins).padStart(2, '0')}`;
 }

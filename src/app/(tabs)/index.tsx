@@ -1,10 +1,11 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { Play, SkipForward, Check } from 'lucide-react-native';
+import { Check, Play, SkipForward } from 'lucide-react-native';
 import { ObsidianCard } from '@/components/ObsidianCard';
 import { ScreenShell } from '@/components/ScreenShell';
 import { CATEGORY_BY_ID } from '@/domain/categories';
+import { formatMinutesCompact, MINUTES_PER_DAY } from '@/domain/defaults';
 import { computeDayBudget } from '@/engines/dayBudgetEngine';
 import { useApp } from '@/state/AppContext';
 import { COLORS } from '@/theme/colors';
@@ -12,19 +13,36 @@ import { RADIUS, SPACING } from '@/theme/spacing';
 import { FONTS, MONO_NUMERIC } from '@/theme/typography';
 
 export default function FocusScreen() {
-  const { settings } = useApp();
-  const activeCategory = CATEGORY_BY_ID.work;
+  const { settings, dayPlan, activeTaskId, setActiveTaskId } = useApp();
 
-  const dayBudget = computeDayBudget([
-    { categoryId: 'sleep', plannedMinutes: settings.defaultSleepHours * 60 },
-    { categoryId: 'work', plannedMinutes: settings.defaultWorkHours * 60 },
-  ]);
+  const dayBudget = useMemo(
+    () => computeDayBudget(dayPlan.tasks),
+    [dayPlan.tasks]
+  );
+
+  const activeTask = useMemo(() => {
+    if (activeTaskId) {
+      const match = dayPlan.tasks.find((t) => t.id === activeTaskId);
+      if (match) return match;
+    }
+    return (
+      dayPlan.tasks.find((t) => t.categoryId !== 'sleep') ?? dayPlan.tasks[0]
+    );
+  }, [activeTaskId, dayPlan.tasks]);
+
+  const activeCategory =
+    CATEGORY_BY_ID[activeTask?.categoryId ?? 'work'] ?? CATEGORY_BY_ID.work;
+
+  const suggestedCycles = Math.max(
+    1,
+    Math.min(6, Math.round((activeTask?.plannedMinutes ?? 120) / 30))
+  );
 
   const workMinutesStr = `${String(settings.pomodoroWorkMinutes).padStart(2, '0')}:00`;
 
   return (
     <ScreenShell>
-      {/* Block 1: Discreet 24h Day Overview */}
+      {/* Block 1: Discreet 24h Day Overview + Quick Switch Task Pills */}
       <View style={styles.overviewBlock}>
         <View style={styles.dayBarTrack}>
           {dayBudget.layers.map((layer) => (
@@ -40,39 +58,51 @@ export default function FocusScreen() {
             />
           ))}
           {dayBudget.freeMinutes > 0 && (
-            <View style={{ flex: dayBudget.freeMinutes / 1440 }} />
+            <View style={{ flex: dayBudget.freeMinutes / MINUTES_PER_DAY }} />
           )}
         </View>
 
-        <View style={styles.pillRow}>
-          <View style={[styles.taskPill, styles.taskPillActive]}>
-            <View
-              style={[
-                styles.pillDot,
-                { backgroundColor: activeCategory.colorHex },
-              ]}
-            />
-            <Text style={styles.taskPillTextActive}>
-              {activeCategory.label}
-            </Text>
-            <Text style={styles.taskPillDuration}>
-              {settings.defaultWorkHours}h
-            </Text>
-          </View>
-
-          <View style={styles.taskPill}>
-            <View
-              style={[
-                styles.pillDot,
-                { backgroundColor: CATEGORY_BY_ID.sleep.colorHex },
-              ]}
-            />
-            <Text style={styles.taskPillText}>Sommeil</Text>
-            <Text style={styles.taskPillDuration}>
-              {settings.defaultSleepHours}h
-            </Text>
-          </View>
-        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.pillRow}
+        >
+          {dayPlan.tasks.map((task) => {
+            const cat = CATEGORY_BY_ID[task.categoryId];
+            const isSelected = task.id === activeTask?.id;
+            return (
+              <Pressable
+                key={task.id}
+                onPress={() => setActiveTaskId(task.id)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`Sélectionner ${task.title} ${formatMinutesCompact(task.plannedMinutes)}`}
+                style={[
+                  styles.taskPill,
+                  isSelected && {
+                    borderColor: `${cat.colorHex}66`,
+                    backgroundColor: `${cat.colorHex}1A`,
+                  },
+                ]}
+              >
+                <View
+                  style={[styles.pillDot, { backgroundColor: cat.colorHex }]}
+                />
+                <Text
+                  style={
+                    isSelected ? styles.taskPillTextActive : styles.taskPillText
+                  }
+                  numberOfLines={1}
+                >
+                  {task.title}
+                </Text>
+                <Text style={styles.taskPillDuration}>
+                  {formatMinutesCompact(task.plannedMinutes)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {/* Block 2: Central Focus & Farming Sanctuary */}
@@ -86,15 +116,19 @@ export default function FocusScreen() {
           </Text>
         </View>
 
+        <Text style={styles.activeMissionTitle} numberOfLines={1}>
+          {activeTask?.title ?? activeCategory.label}
+        </Text>
+
         <View style={styles.ringWrapper}>
-          <Svg width={188} height={188} viewBox="0 0 188 188">
+          <Svg width={182} height={182} viewBox="0 0 188 188">
             <Circle
               cx={94}
               cy={94}
               r={84}
               stroke="rgba(255,255,255,0.06)"
               strokeWidth={5}
-              fill="rgba(56, 189, 248, 0.04)"
+              fill={`${activeCategory.colorHex}0A`}
             />
             <Circle
               cx={94}
@@ -136,7 +170,7 @@ export default function FocusScreen() {
         </Text>
 
         <View style={styles.cycleDots}>
-          {[0, 1, 2, 3].map((idx) => (
+          {Array.from({ length: suggestedCycles }).map((_, idx) => (
             <View
               key={idx}
               style={[
@@ -168,7 +202,10 @@ export default function FocusScreen() {
           <Text style={styles.primaryControlText}>Lancer le Focus</Text>
         </View>
 
-        <View style={styles.secondaryControl} accessibilityLabel="Valider la mission">
+        <View
+          style={styles.secondaryControl}
+          accessibilityLabel="Valider la mission"
+        >
           <Check size={18} color={COLORS.textSecondary} strokeWidth={2} />
         </View>
       </View>
@@ -179,7 +216,7 @@ export default function FocusScreen() {
 const styles = StyleSheet.create({
   overviewBlock: {
     gap: SPACING.md,
-    marginBottom: SPACING.xl,
+    marginBottom: SPACING.lg,
   },
   dayBarTrack: {
     height: 6,
@@ -196,6 +233,7 @@ const styles = StyleSheet.create({
   pillRow: {
     flexDirection: 'row',
     gap: SPACING.sm,
+    paddingRight: SPACING.sm,
   },
   taskPill: {
     flexDirection: 'row',
@@ -208,10 +246,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
   },
-  taskPillActive: {
-    borderColor: 'rgba(56, 189, 248, 0.35)',
-    backgroundColor: 'rgba(56, 189, 248, 0.1)',
-  },
   pillDot: {
     width: 7,
     height: 7,
@@ -221,11 +255,13 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.sansMedium,
     fontSize: 12,
     color: COLORS.textSecondary,
+    maxWidth: 110,
   },
   taskPillTextActive: {
     fontFamily: FONTS.sansSemiBold,
     fontSize: 12,
     color: COLORS.textPrimary,
+    maxWidth: 110,
   },
   taskPillDuration: {
     fontFamily: FONTS.monoRegular,
@@ -237,7 +273,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: SPACING.md,
+    gap: SPACING.sm,
     marginBottom: SPACING.xl,
   },
   modePill: {
@@ -254,6 +290,12 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     letterSpacing: 1,
     ...MONO_NUMERIC,
+  },
+  activeMissionTitle: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 16,
+    color: COLORS.textPrimary,
+    marginTop: 2,
   },
   ringWrapper: {
     alignItems: 'center',

@@ -1,27 +1,105 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ObsidianCard } from '@/components/ObsidianCard';
+import { useRouter } from 'expo-router';
 import { ScreenShell } from '@/components/ScreenShell';
-import { CATEGORY_BY_ID, DEFAULT_CATEGORIES } from '@/domain/categories';
+import { Hourglass24h } from '@/components/day/Hourglass24h';
+import {
+  QuickFillBar,
+  QuickFillPreset,
+} from '@/components/day/QuickFillBar';
+import { TaskEditorSheet } from '@/components/day/TaskEditorSheet';
+import { TaskListItem } from '@/components/day/TaskListItem';
+import { WeekRibbon } from '@/components/day/WeekRibbon';
+import { addDaysToDateKey, getWeekSlots } from '@/domain/defaults';
+import { CategoryId, TaskBlock } from '@/domain/types';
 import { computeDayBudget } from '@/engines/dayBudgetEngine';
 import { useApp } from '@/state/AppContext';
 import { COLORS } from '@/theme/colors';
-import { RADIUS, SPACING } from '@/theme/spacing';
+import { SPACING } from '@/theme/spacing';
 import { FONTS, MONO_NUMERIC } from '@/theme/typography';
 
-const WEEK_DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-
 export default function DayScreen() {
-  const { settings } = useApp();
-  const todayIndex = (new Date().getDay() + 6) % 7; // Mon=0 .. Sun=6
+  const router = useRouter();
+  const {
+    todayKey,
+    selectedDateKey,
+    setSelectedDateKey,
+    dayPlan,
+    weekSummaries,
+    activeTaskId,
+    setActiveTaskId,
+    addTask,
+    editTask,
+    adjustFoundationTask,
+    toggleTaskCompleted,
+    removeTask,
+  } = useApp();
 
-  const budget = computeDayBudget([
-    { categoryId: 'sleep', plannedMinutes: settings.defaultSleepHours * 60 },
-    { categoryId: 'work', plannedMinutes: settings.defaultWorkHours * 60 },
-  ]);
+  const [editorVisible, setEditorVisible] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskBlock | null>(null);
 
-  const allocatedHours = Math.round(budget.allocatedMinutes / 60);
-  const freeHours = Math.round(budget.freeMinutes / 60);
+  const weekSlots = useMemo(
+    () => getWeekSlots(selectedDateKey, todayKey),
+    [selectedDateKey, todayKey]
+  );
+
+  const budget = useMemo(
+    () => computeDayBudget(dayPlan.tasks),
+    [dayPlan.tasks]
+  );
+
+  const sleepTask = useMemo(
+    () => dayPlan.tasks.find((t) => t.isFoundation === 'sleep'),
+    [dayPlan.tasks]
+  );
+  const workTask = useMemo(
+    () => dayPlan.tasks.find((t) => t.isFoundation === 'work'),
+    [dayPlan.tasks]
+  );
+
+  const completedCount = useMemo(
+    () => dayPlan.tasks.filter((t) => t.status === 'completed').length,
+    [dayPlan.tasks]
+  );
+
+  const handleShiftWeek = (deltaWeeks: number) => {
+    setSelectedDateKey(addDaysToDateKey(selectedDateKey, deltaWeeks * 7));
+  };
+
+  const handleQuickAdd = async (preset: QuickFillPreset) => {
+    await addTask({
+      title: preset.title,
+      categoryId: preset.categoryId,
+      plannedMinutes: preset.plannedMinutes,
+    });
+  };
+
+  const handleOpenCreate = () => {
+    setEditingTask(null);
+    setEditorVisible(true);
+  };
+
+  const handleOpenEdit = (task: TaskBlock) => {
+    setEditingTask(task);
+    setEditorVisible(true);
+  };
+
+  const handleSaveTask = async (data: {
+    title: string;
+    categoryId: CategoryId;
+    plannedMinutes: number;
+  }) => {
+    if (editingTask) {
+      await editTask(editingTask.id, data);
+    } else {
+      await addTask(data);
+    }
+  };
+
+  const handleStartFocus = (task: TaskBlock) => {
+    setActiveTaskId(task.id);
+    router.navigate('/');
+  };
 
   return (
     <ScreenShell>
@@ -29,98 +107,64 @@ export default function DayScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* 7-day ribbon preview */}
-        <View style={styles.weekRibbon}>
-          {WEEK_DAYS.map((day, index) => {
-            const isToday = index === todayIndex;
-            return (
-              <View
-                key={day}
-                style={[styles.dayCell, isToday && styles.dayCellActive]}
-              >
-                <Text
-                  style={[
-                    styles.dayCellLabel,
-                    isToday && styles.dayCellLabelActive,
-                  ]}
-                >
-                  {day}
-                </Text>
-                <View
-                  style={[
-                    styles.dayIndicator,
-                    isToday && styles.dayIndicatorActive,
-                  ]}
-                />
-              </View>
-            );
-          })}
-        </View>
+        {/* 1. Compact 7-day ribbon */}
+        <WeekRibbon
+          slots={weekSlots}
+          selectedDateKey={selectedDateKey}
+          todayKey={todayKey}
+          summaries={weekSummaries}
+          onSelectDate={setSelectedDateKey}
+          onShiftWeek={handleShiftWeek}
+          onJumpToday={() => setSelectedDateKey(todayKey)}
+        />
 
-        {/* 24h Hourglass Foundation Card */}
-        <ObsidianCard style={styles.budgetCard}>
-          <View style={styles.budgetHeader}>
-            <Text style={styles.sectionTitle}>Sablier 24h</Text>
-            <Text style={styles.budgetRatio}>
-              {allocatedHours}h / 24h
+        {/* 2. Interactive 24h Hourglass + Foundation Steppers */}
+        <Hourglass24h
+          budget={budget}
+          sleepTask={sleepTask}
+          workTask={workTask}
+          onAdjustFoundation={adjustFoundationTask}
+        />
+
+        {/* 3. Zero-friction 1-tap Quick Fill-Up chips */}
+        <QuickFillBar
+          onQuickAdd={handleQuickAdd}
+          onOpenCustom={handleOpenCreate}
+        />
+
+        {/* 4. Airy Mission List */}
+        <View style={styles.missionsSection}>
+          <View style={styles.missionsHeader}>
+            <Text style={styles.missionsTitle}>Missions du jour</Text>
+            <Text style={styles.missionsCount}>
+              {completedCount}/{dayPlan.tasks.length} validées
             </Text>
           </View>
 
-          <Text style={styles.budgetFreeText}>
-            {freeHours}h libres à allouer aujourd&apos;hui
-          </Text>
-
-          <View style={styles.stackBar}>
-            {budget.layers.map((layer) => (
-              <View
-                key={layer.categoryId}
-                style={[
-                  styles.stackSegment,
-                  {
-                    flex: layer.ratio,
-                    backgroundColor: CATEGORY_BY_ID[layer.categoryId].colorHex,
-                  },
-                ]}
+          <View style={styles.missionsList}>
+            {dayPlan.tasks.map((task) => (
+              <TaskListItem
+                key={task.id}
+                task={task}
+                isActiveFocus={task.id === activeTaskId}
+                onToggleComplete={toggleTaskCompleted}
+                onEdit={handleOpenEdit}
+                onStartFocus={handleStartFocus}
               />
             ))}
-            {budget.freeMinutes > 0 && (
-              <View style={{ flex: budget.freeMinutes / 1440 }} />
-            )}
           </View>
-
-          <View style={styles.foundationRow}>
-            <View style={styles.foundationChip}>
-              <Text style={styles.foundationLabel}>
-                🌙 Sommeil · {settings.defaultSleepHours}h
-              </Text>
-            </View>
-            <View style={styles.foundationChip}>
-              <Text style={styles.foundationLabel}>
-                🪙 Travail · {settings.defaultWorkHours}h
-              </Text>
-            </View>
-          </View>
-        </ObsidianCard>
-
-        {/* Category Palette & Quick-Fill Preview */}
-        <ObsidianCard style={styles.paletteCard}>
-          <Text style={styles.sectionTitle}>Catégories & Loot</Text>
-          <View style={styles.categoryGrid}>
-            {DEFAULT_CATEGORIES.map((category) => (
-              <View key={category.id} style={styles.categoryBadge}>
-                <View
-                  style={[
-                    styles.categoryDot,
-                    { backgroundColor: category.colorHex },
-                  ]}
-                />
-                <Text style={styles.categoryName}>{category.label}</Text>
-                <Text style={styles.categoryLoot}>{category.lootIcon}</Text>
-              </View>
-            ))}
-          </View>
-        </ObsidianCard>
+        </View>
       </ScrollView>
+
+      {/* Bottom Sheet for Create / Edit / Delete */}
+      <TaskEditorSheet
+        key={editorVisible ? (editingTask?.id ?? 'new-task') : 'closed'}
+        visible={editorVisible}
+        editingTask={editingTask}
+        onClose={() => setEditorVisible(false)}
+        onSave={handleSaveTask}
+        onDelete={removeTask}
+      />
     </ScreenShell>
   );
 }
@@ -128,129 +172,28 @@ export default function DayScreen() {
 const styles = StyleSheet.create({
   scrollContent: {
     gap: SPACING.lg,
-    paddingBottom: SPACING.xl,
+    paddingBottom: SPACING.xxl,
   },
-  weekRibbon: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  dayCell: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
-  },
-  dayCellActive: {
-    borderColor: 'rgba(56, 189, 248, 0.4)',
-    backgroundColor: 'rgba(56, 189, 248, 0.1)',
-  },
-  dayCellLabel: {
-    fontFamily: FONTS.sansMedium,
-    fontSize: 12,
-    color: COLORS.textMuted,
-  },
-  dayCellLabelActive: {
-    fontFamily: FONTS.sansSemiBold,
-    color: COLORS.textPrimary,
-  },
-  dayIndicator: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-  },
-  dayIndicatorActive: {
-    backgroundColor: COLORS.categories.work,
-  },
-  budgetCard: {
-    gap: SPACING.md,
-  },
-  budgetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: {
-    fontFamily: FONTS.sansSemiBold,
-    fontSize: 15,
-    color: COLORS.textPrimary,
-  },
-  budgetRatio: {
-    fontFamily: FONTS.monoBold,
-    fontSize: 14,
-    color: COLORS.categories.work,
-    ...MONO_NUMERIC,
-  },
-  budgetFreeText: {
-    fontFamily: FONTS.sansRegular,
-    fontSize: 13,
-    color: COLORS.textSecondary,
-  },
-  stackBar: {
-    height: 12,
-    borderRadius: RADIUS.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    flexDirection: 'row',
-    overflow: 'hidden',
-    gap: 2,
-  },
-  stackSegment: {
-    height: '100%',
-    borderRadius: RADIUS.pill,
-  },
-  foundationRow: {
-    flexDirection: 'row',
+  missionsSection: {
     gap: SPACING.sm,
   },
-  foundationChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.sm,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
+  missionsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  foundationLabel: {
+  missionsTitle: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 14,
+    color: COLORS.textPrimary,
+  },
+  missionsCount: {
     fontFamily: FONTS.monoRegular,
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: COLORS.textMuted,
     ...MONO_NUMERIC,
   },
-  paletteCard: {
-    gap: SPACING.md,
-  },
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  missionsList: {
     gap: SPACING.sm,
-  },
-  categoryBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 11,
-    borderRadius: RADIUS.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-    borderWidth: 1,
-    borderColor: COLORS.borderSubtle,
-  },
-  categoryDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  categoryName: {
-    fontFamily: FONTS.sansMedium,
-    fontSize: 12,
-    color: COLORS.textPrimary,
-  },
-  categoryLoot: {
-    fontSize: 12,
   },
 });
