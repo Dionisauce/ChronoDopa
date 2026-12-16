@@ -47,7 +47,10 @@ interface AppContextValue {
   weekSummaries: Record<string, DayRibbonSummary>;
   activeTaskId: string | null;
   setActiveTaskId: (taskId: string | null) => void;
+  dataRevision: number;
+  bumpDataRevision: () => void;
   toggleSound: () => Promise<void>;
+  patchSettings: (patch: Partial<UserSettings>) => Promise<void>;
   addTask: (input: {
     title: string;
     categoryId: CategoryId;
@@ -86,6 +89,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     Record<string, DayRibbonSummary>
   >({});
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [dataRevision, setDataRevision] = useState(0);
+  const bumpDataRevision = useCallback(() => {
+    setDataRevision((n) => n + 1);
+  }, []);
 
   const triggerHaptic = useCallback(
     (kind: 'selection' | 'light' = 'selection') => {
@@ -177,21 +184,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? prev
         : pickDefaultActiveTaskId(plan.tasks)
     );
+    setDataRevision((n) => n + 1);
   }, [loadDayAndWeek, selectedDateKey, settings]);
 
+  const patchSettings = useCallback(
+    async (patch: Partial<UserSettings>) => {
+      triggerHaptic('selection');
+      setSettings((prev) => ({ ...prev, ...patch }));
+      try {
+        const persisted = await updateUserSettings(patch);
+        setSettings(persisted);
+      } catch {
+        // Keep optimistic state if write fails transiently
+      }
+    },
+    [triggerHaptic]
+  );
+
   const toggleSound = useCallback(async () => {
-    const nextSoundEnabled = !settings.soundEnabled;
-    triggerHaptic('selection');
-    setSettings((prev) => ({ ...prev, soundEnabled: nextSoundEnabled }));
-    try {
-      const persisted = await updateUserSettings({
-        soundEnabled: nextSoundEnabled,
-      });
-      setSettings(persisted);
-    } catch {
-      // Keep optimistic state if storage call fails transiently
-    }
-  }, [settings.soundEnabled, triggerHaptic]);
+    await patchSettings({ soundEnabled: !settings.soundEnabled });
+  }, [patchSettings, settings.soundEnabled]);
 
   const addTask = useCallback(
     async (input: {
@@ -289,7 +301,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weekSummaries,
       activeTaskId,
       setActiveTaskId,
+      dataRevision,
+      bumpDataRevision,
       toggleSound,
+      patchSettings,
       addTask,
       editTask,
       adjustFoundationTask,
@@ -307,7 +322,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dayPlan,
       weekSummaries,
       activeTaskId,
+      dataRevision,
+      bumpDataRevision,
       toggleSound,
+      patchSettings,
       addTask,
       editTask,
       adjustFoundationTask,
