@@ -14,6 +14,7 @@ import {
   toDateKey,
 } from '@/domain/defaults';
 import {
+  AvatarProfile,
   CategoryId,
   DayPlan,
   LootType,
@@ -21,6 +22,11 @@ import {
   TaskBlock,
   UserSettings,
 } from '@/domain/types';
+import { DEFAULT_AVATAR_PROFILE } from '@/domain/avatarCatalog';
+import {
+  getAvatarProfile,
+  purchaseAndEquipCosmetic,
+} from '@/data/repositories/avatarRepository';
 import {
   getUserSettings,
   updateUserSettings,
@@ -43,6 +49,7 @@ interface AppContextValue {
   setSelectedDateKey: (dateKey: string) => void;
   settings: UserSettings;
   wallet: LootWallet;
+  avatarProfile: AvatarProfile;
   dayPlan: DayPlan;
   weekSummaries: Record<string, DayRibbonSummary>;
   activeTaskId: string | null;
@@ -62,6 +69,7 @@ interface AppContextValue {
   removeTask: (taskId: string) => Promise<void>;
   earnLoot: (lootType: LootType, amount: number) => Promise<void>;
   markTaskCompleted: (taskId: string) => Promise<void>;
+  buyOrEquipCosmetic: (itemId: string) => Promise<boolean>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -81,6 +89,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [wallet, setWallet] = useState<LootWallet>(createEmptyLootWallet);
+  const [avatarProfile, setAvatarProfile] = useState<AvatarProfile>(
+    DEFAULT_AVATAR_PROFILE
+  );
   const [dayPlan, setDayPlan] = useState<DayPlan>({
     dateKey: todayKey,
     tasks: [],
@@ -121,9 +132,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     (async () => {
       try {
-        const [loadedSettings, loadedWallet] = await Promise.all([
+        const [loadedSettings, loadedWallet, loadedAvatar] = await Promise.all([
           getUserSettings(),
           getLootWallet(),
+          getAvatarProfile(),
         ]);
         const { plan, summaries } = await loadDayAndWeek(
           selectedDateKey,
@@ -132,6 +144,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (active) {
           setSettings(loadedSettings);
           setWallet(loadedWallet);
+          setAvatarProfile(loadedAvatar);
           setDayPlan(plan);
           setWeekSummaries(summaries);
           setActiveTaskId(pickDefaultActiveTaskId(plan.tasks));
@@ -289,6 +302,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [refreshCurrentDay]
   );
 
+  const buyOrEquipCosmetic = useCallback(
+    async (itemId: string): Promise<boolean> => {
+      const res = await purchaseAndEquipCosmetic(itemId);
+      setAvatarProfile(res.profile);
+      setWallet(res.wallet);
+      if (res.ok) {
+        triggerHaptic('light');
+      }
+      return res.ok;
+    },
+    [triggerHaptic]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       isReady,
@@ -297,6 +323,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSelectedDateKey,
       settings,
       wallet,
+      avatarProfile,
       dayPlan,
       weekSummaries,
       activeTaskId,
@@ -312,6 +339,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeTask,
       earnLoot,
       markTaskCompleted,
+      buyOrEquipCosmetic,
     }),
     [
       isReady,
@@ -319,6 +347,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectedDateKey,
       settings,
       wallet,
+      avatarProfile,
       dayPlan,
       weekSummaries,
       activeTaskId,
@@ -333,6 +362,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeTask,
       earnLoot,
       markTaskCompleted,
+      buyOrEquipCosmetic,
     ]
   );
 

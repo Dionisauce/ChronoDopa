@@ -1,12 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Check, Coffee, Pause, Play, SkipForward } from 'lucide-react-native';
+import { Check, Coffee, Hourglass, Pause, Play, SkipForward, Sparkles } from 'lucide-react-native';
 import { ObsidianCard } from '@/components/ObsidianCard';
 import { ScreenShell } from '@/components/ScreenShell';
+import { PixelActivity } from '@/components/avatar/PixelAvatarStage';
 import { AnimatedFocusHourglass } from '@/components/focus/AnimatedFocusHourglass';
 import { FloatingLootOverlay } from '@/components/focus/FloatingLootOverlay';
 import { CATEGORY_BY_ID } from '@/domain/categories';
 import { formatMinutesCompact, MINUTES_PER_DAY } from '@/domain/defaults';
+import { FEATURE_FLAGS } from '@/domain/featureFlags';
 import { computeDayBudget } from '@/engines/dayBudgetEngine';
 import { formatCountdown } from '@/engines/focusEngine';
 import { useApp } from '@/state/AppContext';
@@ -16,7 +18,10 @@ import { RADIUS, SPACING } from '@/theme/spacing';
 import { FONTS, MONO_NUMERIC } from '@/theme/typography';
 
 export default function FocusScreen() {
-  const { settings, dayPlan, setActiveTaskId } = useApp();
+  const { settings, dayPlan, avatarProfile, setActiveTaskId } = useApp();
+  const [preferAvatar, setPreferAvatar] = useState<boolean>(
+    FEATURE_FLAGS.enablePixelAvatar
+  );
   const {
     focusState,
     activeTask,
@@ -55,6 +60,12 @@ export default function FocusScreen() {
     focusState.stageDurationSeconds > 0
       ? 1 - focusState.remainingSeconds / focusState.stageDurationSeconds
       : 0;
+
+  const pixelActivity: PixelActivity = isBreakPhase
+    ? 'break'
+    : isRunning || focusState.status === 'PAUSED_WORK'
+      ? activeCategory.id
+      : activeCategory.id;
 
   const countdownLabel = formatCountdown(focusState.remainingSeconds);
 
@@ -217,7 +228,7 @@ export default function FocusScreen() {
             : (activeTask?.title ?? activeCategory.label)}
         </Text>
 
-        {/* Animated Hourglass + Floating Loot Particles */}
+        {/* Animated Hourglass / Pixel Avatar + Floating Loot Particles */}
         <View style={styles.stageCenter}>
           <FloatingLootOverlay drops={lootDrops} />
           <AnimatedFocusHourglass
@@ -225,7 +236,29 @@ export default function FocusScreen() {
             progress={progress}
             isRunning={isRunning}
             onTap={tapHourglass}
+            showPixelAvatar={FEATURE_FLAGS.enablePixelAvatar && preferAvatar}
+            pixelActivity={pixelActivity}
+            equippedItems={avatarProfile.equippedItems}
           />
+          {FEATURE_FLAGS.enablePixelAvatar && (
+            <Pressable
+              onPress={() => setPreferAvatar((v) => !v)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={
+                preferAvatar
+                  ? 'Afficher le sablier classique'
+                  : 'Afficher mon avatar pixel'
+              }
+              style={styles.stageToggleBtn}
+            >
+              {preferAvatar ? (
+                <Hourglass size={14} color={COLORS.textSecondary} />
+              ) : (
+                <Sparkles size={14} color={stageAccent} />
+              )}
+            </Pressable>
+          )}
         </View>
 
         <Text style={styles.timerDisplay} accessibilityLabel={`Minuteur ${countdownLabel}`}>
@@ -425,6 +458,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: 2,
+    position: 'relative',
+  },
+  stageToggleBtn: {
+    position: 'absolute',
+    right: -14,
+    bottom: 8,
+    width: 32,
+    height: 32,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   timerDisplay: {
     fontFamily: FONTS.monoBold,

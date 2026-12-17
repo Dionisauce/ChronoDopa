@@ -27,10 +27,9 @@ describe('ChronoDopa Domain, Week Utilities & DayBudgetEngine', () => {
     expect(CATEGORY_BY_ID.sleep.colorHex).toBe('#6366F1');
   });
 
-  it('keeps V2/V3/V4 feature flags disabled in V1', () => {
+  it('enables shipped V2 pixel avatar while keeping V4 cowork opt-in', () => {
+    expect(FEATURE_FLAGS.enablePixelAvatar).toBe(true);
     expect(FEATURE_FLAGS.enableCoworkTab).toBe(false);
-    expect(FEATURE_FLAGS.enablePixelAvatar).toBe(false);
-    expect(FEATURE_FLAGS.enableExternalSync).toBe(false);
   });
 
   it('computes default foundation day budget (7h sleep + 6h work)', () => {

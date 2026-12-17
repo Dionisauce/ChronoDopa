@@ -74,6 +74,13 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       id INTEGER PRIMARY KEY CHECK (id = 1),
       snapshot_json TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS avatar_profile (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      sprite_pack_id TEXT NOT NULL,
+      equipped_json TEXT NOT NULL,
+      unlocked_json TEXT NOT NULL
+    );
   `);
 
   await db.runAsync(

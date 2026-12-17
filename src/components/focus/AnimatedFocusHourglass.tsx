@@ -10,12 +10,19 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, ClipPath, Defs, Line, Path, Rect } from 'react-native-svg';
+import {
+  PixelActivity,
+  PixelAvatarStage,
+} from '@/components/avatar/PixelAvatarStage';
 
 interface AnimatedFocusHourglassProps {
   accentColor: string;
   progress: number; // 0 (start) -> 1 (done)
   isRunning: boolean;
   onTap: () => void;
+  showPixelAvatar?: boolean;
+  pixelActivity?: PixelActivity;
+  equippedItems?: readonly string[];
 }
 
 const SIZE = 196;
@@ -32,6 +39,9 @@ export function AnimatedFocusHourglass({
   progress,
   isRunning,
   onTap,
+  showPixelAvatar = false,
+  pixelActivity = 'idle',
+  equippedItems = [],
 }: AnimatedFocusHourglassProps) {
   const clamped = Math.max(0, Math.min(1, progress));
   const remainingRatio = 1 - clamped;
@@ -131,85 +141,101 @@ export function AnimatedFocusHourglass({
             origin="98, 98"
           />
 
-          {/* Glass interior */}
-          <Path d={UPPER_PATH} fill="rgba(255,255,255,0.03)" />
-          <Path d={LOWER_PATH} fill="rgba(255,255,255,0.03)" />
+          {!showPixelAvatar && (
+            <>
+              {/* Glass interior */}
+              <Path d={UPPER_PATH} fill="rgba(255,255,255,0.03)" />
+              <Path d={LOWER_PATH} fill="rgba(255,255,255,0.03)" />
 
-          {/* Upper sand (drains as time elapses) */}
-          {upperHeight > 0.5 && (
-            <Rect
-              x={68}
-              y={upperY}
-              width={60}
-              height={upperHeight + 1}
-              fill={accentColor}
-              opacity={0.78}
-              clipPath="url(#focusUpperBulb)"
-            />
+              {/* Upper sand (drains as time elapses) */}
+              {upperHeight > 0.5 && (
+                <Rect
+                  x={68}
+                  y={upperY}
+                  width={60}
+                  height={upperHeight + 1}
+                  fill={accentColor}
+                  opacity={0.78}
+                  clipPath="url(#focusUpperBulb)"
+                />
+              )}
+
+              {/* Lower sand (fills as time elapses) */}
+              <Rect
+                x={68}
+                y={lowerY}
+                width={60}
+                height={lowerHeight + 1}
+                fill={accentColor}
+                opacity={0.92}
+                clipPath="url(#focusLowerBulb)"
+              />
+
+              {/* Pouring sand thread ONLY when RUNNING */}
+              {isRunning && (
+                <Line
+                  x1={98}
+                  y1={96}
+                  x2={98}
+                  y2={Math.max(100, lowerY + 2)}
+                  stroke={accentColor}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  opacity={0.85}
+                />
+              )}
+
+              {/* Hourglass glass outline */}
+              <Path
+                d={UPPER_PATH}
+                stroke="rgba(241,245,249,0.38)"
+                strokeWidth={2}
+                fill="none"
+                strokeLinejoin="round"
+              />
+              <Path
+                d={LOWER_PATH}
+                stroke="rgba(241,245,249,0.38)"
+                strokeWidth={2}
+                fill="none"
+                strokeLinejoin="round"
+              />
+
+              {/* Caps */}
+              <Rect
+                x={68}
+                y={51}
+                width={60}
+                height={5}
+                rx={2.5}
+                fill="rgba(241,245,249,0.32)"
+              />
+              <Rect
+                x={68}
+                y={140}
+                width={60}
+                height={5}
+                rx={2.5}
+                fill="rgba(241,245,249,0.32)"
+              />
+            </>
           )}
-
-          {/* Lower sand (fills as time elapses) */}
-          <Rect
-            x={68}
-            y={lowerY}
-            width={60}
-            height={lowerHeight + 1}
-            fill={accentColor}
-            opacity={0.92}
-            clipPath="url(#focusLowerBulb)"
-          />
-
-          {/* Pouring sand thread ONLY when RUNNING */}
-          {isRunning && (
-            <Line
-              x1={98}
-              y1={96}
-              x2={98}
-              y2={Math.max(100, lowerY + 2)}
-              stroke={accentColor}
-              strokeWidth={2}
-              strokeLinecap="round"
-              opacity={0.85}
-            />
-          )}
-
-          {/* Hourglass glass outline */}
-          <Path
-            d={UPPER_PATH}
-            stroke="rgba(241,245,249,0.38)"
-            strokeWidth={2}
-            fill="none"
-            strokeLinejoin="round"
-          />
-          <Path
-            d={LOWER_PATH}
-            stroke="rgba(241,245,249,0.38)"
-            strokeWidth={2}
-            fill="none"
-            strokeLinejoin="round"
-          />
-
-          {/* Caps */}
-          <Rect
-            x={68}
-            y={51}
-            width={60}
-            height={5}
-            rx={2.5}
-            fill="rgba(241,245,249,0.32)"
-          />
-          <Rect
-            x={68}
-            y={140}
-            width={60}
-            height={5}
-            rx={2.5}
-            fill="rgba(241,245,249,0.32)"
-          />
         </Svg>
 
+        {/* V2 Pixel-Art Avatar centered inside progress ring */}
+        {showPixelAvatar && (
+          <View pointerEvents="none" style={styles.avatarCenter}>
+            <PixelAvatarStage
+              activity={pixelActivity}
+              equippedItems={equippedItems}
+              isRunning={isRunning}
+              size={126}
+            />
+          </View>
+        )}
+
         {/* Falling sand sparkle grains (60fps UI thread) */}
-        {isRunning && (
+        {!showPixelAvatar && isRunning && (
           <View pointerEvents="none" style={styles.streamOverlay}>
             <Animated.View
               style={[
@@ -236,6 +262,11 @@ const styles = StyleSheet.create({
   wrapper: {
     width: SIZE,
     height: SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarCenter: {
+    position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
   },

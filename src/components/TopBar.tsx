@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -8,6 +8,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Volume2, VolumeX } from 'lucide-react-native';
+import { CosmeticShopSheet } from '@/components/avatar/CosmeticShopSheet';
+import { FEATURE_FLAGS } from '@/domain/featureFlags';
 import { formatShortDateFr, parseDateKey } from '@/domain/defaults';
 import { useApp } from '@/state/AppContext';
 import { COLORS } from '@/theme/colors';
@@ -16,6 +18,7 @@ import { FONTS, MONO_NUMERIC } from '@/theme/typography';
 
 export function TopBar() {
   const { selectedDateKey, settings, wallet, toggleSound } = useApp();
+  const [shopOpen, setShopOpen] = useState(false);
   const dateLabel = formatShortDateFr(parseDateKey(selectedDateKey));
 
   const prevLootRef = useRef<number | null>(null);
@@ -44,13 +47,18 @@ export function TopBar() {
       </View>
 
       <View style={styles.rightGroup}>
-        <Animated.View
-          style={[styles.walletPill, walletAnimStyle]}
+        <Pressable
+          disabled={!FEATURE_FLAGS.enablePixelAvatar}
+          onPress={() => setShopOpen(true)}
+          accessibilityRole="button"
           accessibilityLabel={`Portefeuille: ${wallet.totalLifetimeLoot} récompenses`}
+          style={({ pressed }) => [pressed && styles.pressed]}
         >
-          <Text style={styles.walletIcon}>🪙</Text>
-          <Text style={styles.walletCount}>{wallet.totalLifetimeLoot}</Text>
-        </Animated.View>
+          <Animated.View style={[styles.walletPill, walletAnimStyle]}>
+            <Text style={styles.walletIcon}>🪙</Text>
+            <Text style={styles.walletCount}>{wallet.totalLifetimeLoot}</Text>
+          </Animated.View>
+        </Pressable>
 
         <Pressable
           onPress={toggleSound}
@@ -73,6 +81,13 @@ export function TopBar() {
           )}
         </Pressable>
       </View>
+
+      {FEATURE_FLAGS.enablePixelAvatar && (
+        <CosmeticShopSheet
+          visible={shopOpen}
+          onClose={() => setShopOpen(false)}
+        />
+      )}
     </View>
   );
 }
