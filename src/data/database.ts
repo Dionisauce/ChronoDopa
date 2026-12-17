@@ -81,6 +81,13 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       equipped_json TEXT NOT NULL,
       unlocked_json TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS external_connections (
+      provider TEXT PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'disconnected',
+      last_synced_at INTEGER,
+      category_mapping_json TEXT NOT NULL DEFAULT '{}'
+    );
   `);
 
   await db.runAsync(

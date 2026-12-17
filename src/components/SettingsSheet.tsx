@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -8,7 +8,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Minus, Plus, Sparkles, X } from 'lucide-react-native';
+import { Link2, Minus, Plus, Sparkles, X } from 'lucide-react-native';
+import { IntegrationsSheet } from '@/components/integrations/IntegrationsSheet';
+import { FEATURE_FLAGS } from '@/domain/featureFlags';
 import { useApp } from '@/state/AppContext';
 import { COLORS } from '@/theme/colors';
 import { RADIUS, SPACING } from '@/theme/spacing';
@@ -27,7 +29,11 @@ export function SettingsSheet({
   onToggleDemoData,
   onClose,
 }: SettingsSheetProps) {
-  const { settings, patchSettings } = useApp();
+  const { settings, patchSettings, externalConnections } = useApp();
+  const [integrationsOpen, setIntegrationsOpen] = useState(false);
+  const connectedCount = externalConnections.filter(
+    (c) => c.status === 'connected'
+  ).length;
 
   return (
     <Modal
@@ -171,6 +177,28 @@ export function SettingsSheet({
               />
             </View>
 
+            {/* V3 External Connectors */}
+            {FEATURE_FLAGS.enableExternalSync && (
+              <>
+                <Text style={styles.sectionTitle}>Écosystème connecté (V3)</Text>
+                <Pressable
+                  onPress={() => setIntegrationsOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ouvrir les connecteurs Strava, Santé et Agenda"
+                  style={({ pressed }) => [
+                    styles.connectorBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Link2 size={15} color={COLORS.categories.sport} />
+                  <Text style={styles.demoBtnText}>
+                    Connecteurs · Strava, Santé, Agenda
+                    {connectedCount > 0 ? ` (${connectedCount})` : ''}
+                  </Text>
+                </Pressable>
+              </>
+            )}
+
             {/* Dev / Annual demo dataset */}
             <Text style={styles.sectionTitle}>Données de démonstration</Text>
             <Pressable
@@ -204,6 +232,13 @@ export function SettingsSheet({
           </ScrollView>
         </View>
       </View>
+
+      {FEATURE_FLAGS.enableExternalSync && (
+        <IntegrationsSheet
+          visible={integrationsOpen}
+          onClose={() => setIntegrationsOpen(false)}
+        />
+      )}
     </Modal>
   );
 }
@@ -367,6 +402,17 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(167, 139, 250, 0.12)',
     borderWidth: 1,
     borderColor: 'rgba(167, 139, 250, 0.3)',
+  },
+  connectorBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.3)',
   },
   demoBtnActive: {
     backgroundColor: 'rgba(251, 191, 36, 0.1)',

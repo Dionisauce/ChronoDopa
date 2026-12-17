@@ -17,6 +17,8 @@ import {
   AvatarProfile,
   CategoryId,
   DayPlan,
+  ExternalConnection,
+  ExternalProvider,
   LootType,
   LootWallet,
   TaskBlock,
@@ -27,6 +29,12 @@ import {
   getAvatarProfile,
   purchaseAndEquipCosmetic,
 } from '@/data/repositories/avatarRepository';
+import {
+  getExternalConnections,
+  setExternalConnectionStatus,
+} from '@/data/repositories/externalConnectionRepository';
+import { syncExternalProvider } from '@/integrations/syncEngine';
+import { SyncImportResult } from '@/integrations/types';
 import {
   getUserSettings,
   updateUserSettings,
@@ -50,6 +58,9 @@ interface AppContextValue {
   settings: UserSettings;
   wallet: LootWallet;
   avatarProfile: AvatarProfile;
+  externalConnections: ExternalConnection[];
+  importBanner: string | null;
+  dismissImportBanner: () => void;
   dayPlan: DayPlan;
   weekSummaries: Record<string, DayRibbonSummary>;
   activeTaskId: string | null;
@@ -70,6 +81,10 @@ interface AppContextValue {
   earnLoot: (lootType: LootType, amount: number) => Promise<void>;
   markTaskCompleted: (taskId: string) => Promise<void>;
   buyOrEquipCosmetic: (itemId: string) => Promise<boolean>;
+  connectAndSyncProvider: (
+    provider: ExternalProvider
+  ) => Promise<SyncImportResult>;
+  disconnectProvider: (provider: ExternalProvider) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -92,6 +107,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [avatarProfile, setAvatarProfile] = useState<AvatarProfile>(
     DEFAULT_AVATAR_PROFILE
   );
+  const [externalConnections, setExternalConnections] = useState<
+    ExternalConnection[]
+  >([]);
+  const [importBanner, setImportBanner] = useState<string | null>(null);
   const [dayPlan, setDayPlan] = useState<DayPlan>({
     dateKey: todayKey,
     tasks: [],
@@ -132,11 +151,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     (async () => {
       try {
-        const [loadedSettings, loadedWallet, loadedAvatar] = await Promise.all([
-          getUserSettings(),
-          getLootWallet(),
-          getAvatarProfile(),
-        ]);
+        const [loadedSettings, loadedWallet, loadedAvatar, loadedConnections] =
+          await Promise.all([
+            getUserSettings(),
+            getLootWallet(),
+            getAvatarProfile(),
+            getExternalConnections(),
+          ]);
         const { plan, summaries } = await loadDayAndWeek(
           selectedDateKey,
           loadedSettings
@@ -145,6 +166,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setSettings(loadedSettings);
           setWallet(loadedWallet);
           setAvatarProfile(loadedAvatar);
+          setExternalConnections(loadedConnections);
           setDayPlan(plan);
           setWeekSummaries(summaries);
           setActiveTaskId(pickDefaultActiveTaskId(plan.tasks));
@@ -315,6 +337,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [triggerHaptic]
   );
 
+  const connectAndSyncProvider = useCallback(
+    async (provider: ExternalProvider): Promise<SyncImportResult> => {
+      const result = await syncExternalProvider(
+        provider,
+        selectedDateKey,
+        settings
+      );
+      const [updatedConnections, updatedWallet] = await Promise.all([
+        getExternalConnections(),
+        getLootWallet(),
+      ]);
+      setExternalConnections(updatedConnections);
+      setWallet(updatedWallet);
+      await refreshCurrentDay();
+
+      if (result.bannerMessage) {
+        triggerHaptic('light');
+        setImportBanner(result.bannerMessage);
+      }
+      return result;
+    },
+    [refreshCurrentDay, selectedDateKey, settings, triggerHaptic]
+  );
+
+  const disconnectProvider = useCallback(
+    async (provider: ExternalProvider) => {
+      const updated = await setExternalConnectionStatus(
+        provider,
+        'disconnected'
+      );
+      setExternalConnections(updated);
+      triggerHaptic('selection');
+    },
+    [triggerHaptic]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       isReady,
@@ -324,6 +382,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       settings,
       wallet,
       avatarProfile,
+      externalConnections,
+      importBanner,
+      dismissImportBanner: () => setImportBanner(null),
       dayPlan,
       weekSummaries,
       activeTaskId,
@@ -340,6 +401,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       earnLoot,
       markTaskCompleted,
       buyOrEquipCosmetic,
+      connectAndSyncProvider,
+      disconnectProvider,
     }),
     [
       isReady,
@@ -348,6 +411,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       settings,
       wallet,
       avatarProfile,
+      externalConnections,
+      importBanner,
       dayPlan,
       weekSummaries,
       activeTaskId,
@@ -363,6 +428,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       earnLoot,
       markTaskCompleted,
       buyOrEquipCosmetic,
+      connectAndSyncProvider,
+      disconnectProvider,
     ]
   );
 

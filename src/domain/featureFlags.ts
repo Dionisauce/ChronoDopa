@@ -4,5 +4,5 @@ export const FEATURE_FLAGS = {
   /** V2 — Pixel-art avatar stage & Cosmetic Loot Shop */
   enablePixelAvatar: true,
   /** V3 — External integrations (Strava, Health, Calendar) */
-  enableExternalSync: false,
+  enableExternalSync: true,
 } as const;

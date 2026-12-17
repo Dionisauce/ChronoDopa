@@ -76,6 +76,17 @@ export function TaskListItem({
               <Text style={styles.foundationTagText}>Socle</Text>
             </View>
           )}
+          {task.source !== 'manual' && (
+            <View style={styles.foundationTag}>
+              <Text style={styles.foundationTagText}>
+                {task.source === 'strava'
+                  ? 'Strava'
+                  : task.source === 'health'
+                    ? 'Santé'
+                    : 'Agenda'}
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.metaLine}>

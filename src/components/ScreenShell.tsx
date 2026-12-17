@@ -2,6 +2,8 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TopBar } from '@/components/TopBar';
+import { ImportRewardBanner } from '@/components/integrations/ImportRewardBanner';
+import { useApp } from '@/state/AppContext';
 import { COLORS } from '@/theme/colors';
 import { SPACING } from '@/theme/spacing';
 
@@ -11,6 +13,7 @@ interface ScreenShellProps {
 
 export function ScreenShell({ children }: ScreenShellProps) {
   const insets = useSafeAreaInsets();
+  const { importBanner, dismissImportBanner } = useApp();
 
   return (
     <View
@@ -23,6 +26,12 @@ export function ScreenShell({ children }: ScreenShellProps) {
       ]}
     >
       <TopBar />
+      {importBanner && (
+        <ImportRewardBanner
+          message={importBanner}
+          onDismiss={dismissImportBanner}
+        />
+      )}
       <View style={styles.content}>{children}</View>
     </View>
   );
