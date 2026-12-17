@@ -50,11 +50,17 @@ export function FloatingTabBar({
   const { settings } = useApp();
 
   const visibleRoutes = state.routes.filter((route) => {
-    if (route.name === 'cowork' && !FEATURE_FLAGS.enableCoworkTab) {
+    if (
+      route.name === 'cowork' &&
+      !FEATURE_FLAGS.enableCoworkTab &&
+      !settings.coworkEnabled
+    ) {
       return false;
     }
     return route.name in TAB_META;
   });
+
+  const isCompact = visibleRoutes.length >= 4;
 
   return (
     <View
@@ -64,7 +70,7 @@ export function FloatingTabBar({
         { paddingBottom: Math.max(insets.bottom, SPACING.md) },
       ]}
     >
-      <View style={styles.bar}>
+      <View style={[styles.bar, isCompact && styles.barCompact]}>
         {visibleRoutes.map((route) => {
           const isFocused = state.routes[state.index]?.key === route.key;
           const meta = TAB_META[route.name];
@@ -95,13 +101,18 @@ export function FloatingTabBar({
               onPress={onPress}
               style={({ pressed }) => [
                 styles.tabItem,
+                isCompact && styles.tabItemCompact,
                 isFocused && styles.tabItemActive,
                 pressed && styles.tabPressed,
               ]}
             >
               {meta.renderIcon(tint)}
               <Text
-                style={[styles.tabLabel, isFocused && styles.tabLabelActive]}
+                style={[
+                  styles.tabLabel,
+                  isCompact && styles.tabLabelCompact,
+                  isFocused && styles.tabLabelActive,
+                ]}
                 numberOfLines={1}
               >
                 {meta.label}
@@ -140,6 +151,10 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 12,
   },
+  barCompact: {
+    maxWidth: 400,
+    padding: 5,
+  },
   tabItem: {
     flex: 1,
     flexDirection: 'row',
@@ -149,6 +164,11 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: 12,
     borderRadius: RADIUS.pill,
+  },
+  tabItemCompact: {
+    gap: 5,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
   },
   tabItemActive: {
     backgroundColor: 'rgba(56, 189, 248, 0.14)',
@@ -162,6 +182,9 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.sansMedium,
     fontSize: 13,
     color: COLORS.textMuted,
+  },
+  tabLabelCompact: {
+    fontSize: 11.5,
   },
   tabLabelActive: {
     fontFamily: FONTS.sansSemiBold,

@@ -18,7 +18,9 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       pomodoro_work_minutes INTEGER NOT NULL,
       pomodoro_break_minutes INTEGER NOT NULL,
       sound_enabled INTEGER NOT NULL,
-      haptics_enabled INTEGER NOT NULL
+      haptics_enabled INTEGER NOT NULL,
+      cowork_enabled INTEGER NOT NULL DEFAULT 0,
+      cowork_visibility TEXT NOT NULL DEFAULT 'friends'
     );
 
     CREATE TABLE IF NOT EXISTS categories (
@@ -90,6 +92,22 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `);
 
+  // Safe additive migrations for existing V1-V3 local databases
+  try {
+    await db.execAsync(
+      `ALTER TABLE user_settings ADD COLUMN cowork_enabled INTEGER NOT NULL DEFAULT 0;`
+    );
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.execAsync(
+      `ALTER TABLE user_settings ADD COLUMN cowork_visibility TEXT NOT NULL DEFAULT 'friends';`
+    );
+  } catch {
+    // Column already exists
+  }
+
   await db.runAsync(
     `INSERT OR IGNORE INTO user_settings (
       id,
@@ -98,8 +116,10 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       pomodoro_work_minutes,
       pomodoro_break_minutes,
       sound_enabled,
-      haptics_enabled
-    ) VALUES (1, ?, ?, ?, ?, ?, ?)`,
+      haptics_enabled,
+      cowork_enabled,
+      cowork_visibility
+    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       DEFAULT_USER_SETTINGS.defaultSleepHours,
       DEFAULT_USER_SETTINGS.defaultWorkHours,
@@ -107,6 +127,8 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       DEFAULT_USER_SETTINGS.pomodoroBreakMinutes,
       DEFAULT_USER_SETTINGS.soundEnabled ? 1 : 0,
       DEFAULT_USER_SETTINGS.hapticsEnabled ? 1 : 0,
+      DEFAULT_USER_SETTINGS.coworkEnabled ? 1 : 0,
+      DEFAULT_USER_SETTINGS.coworkVisibility,
     ]
   );
 

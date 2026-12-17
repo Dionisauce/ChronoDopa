@@ -9,6 +9,8 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   pomodoroBreakMinutes: 5,
   soundEnabled: true,
   hapticsEnabled: true,
+  coworkEnabled: false,
+  coworkVisibility: 'friends',
 };
 
 export function createEmptyLootWallet(): LootWallet {

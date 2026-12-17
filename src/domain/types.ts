@@ -31,6 +31,8 @@ export interface UserSettings {
   pomodoroBreakMinutes: number;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
+  coworkEnabled: boolean;
+  coworkVisibility: 'friends' | 'private';
 }
 
 export interface Category {

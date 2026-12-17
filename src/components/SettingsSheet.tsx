@@ -199,6 +199,26 @@ export function SettingsSheet({
               </>
             )}
 
+            {/* V4 Optional Co-working Mode */}
+            <Text style={styles.sectionTitle}>Salon Co-work silencieux (V4)</Text>
+            <View style={styles.toggleRow}>
+              <Text style={styles.rowLabel}>Activer l&apos;onglet Co-work</Text>
+              <Switch
+                value={settings.coworkEnabled}
+                onValueChange={(v) => patchSettings({ coworkEnabled: v })}
+                accessibilityLabel="Activer l'onglet Co-work"
+                trackColor={{
+                  false: 'rgba(255,255,255,0.1)',
+                  true: 'rgba(167,139,250,0.5)',
+                }}
+                thumbColor={
+                  settings.coworkEnabled
+                    ? COLORS.categories.learning
+                    : COLORS.textMuted
+                }
+              />
+            </View>
+
             {/* Dev / Annual demo dataset */}
             <Text style={styles.sectionTitle}>Données de démonstration</Text>
             <Pressable

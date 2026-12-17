@@ -34,6 +34,13 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: 'Onglet Stats',
         }}
       />
+      <Tabs.Screen
+        name="cowork"
+        options={{
+          title: 'Co-work',
+          tabBarAccessibilityLabel: 'Onglet Co-work',
+        }}
+      />
     </Tabs>
   );
 }
